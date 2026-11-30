@@ -78,7 +78,7 @@ def main():
     cases = [(c.rsplit(":", 1)[0], c.rsplit(":", 1)[1]) for c in args.cases]
     data = [load_case(d) for d, _ in cases]
     pal = plt.cm.tab10(np.arange(10))
-    fs, fs_tick, fs_small = 7.5, 6.5, 6.0
+    fs, fs_tick, fs_small = 8.0, 7.0, 6.5
 
     # layout (inches)
     nr = len(cases)
@@ -180,7 +180,7 @@ def main():
         if c["parity"] is not None:
             z = c["parity"]
             t_ = z["true"]
-            mods = [("GP", z["gp_mean"], z["gp_mean"] - 1.96 * z["gp_std"], z["gp_mean"] + 1.96 * z["gp_std"], GP_COL),
+            mods = [("U-GP", z["gp_mean"], z["gp_mean"] - 1.96 * z["gp_std"], z["gp_mean"] + 1.96 * z["gp_std"], GP_COL),
                     ("Dist.", z["dist_mean"], z["dist_q025"], z["dist_q975"], DIST_COL)]
             k = rng.choice(len(t_), min(300, len(t_)), replace=False)
             lines = []
@@ -212,7 +212,7 @@ def main():
                Line2D([], [], marker="o", ls="", ms=3.2, mfc="white", mec="k", mew=0.5, label="posterior mean"),
                Line2D([], [], color="k", lw=2.0, label="95% interval"),
                Line2D([], [], marker=">", ls="", ms=4.5, color="0.6", mec="k", mew=0.4, label=r"mean $S_T$"),
-               Line2D([], [], marker="o", ls="", ms=3, color=GP_COL, label="GP (mean, 95%)"),
+               Line2D([], [], marker="o", ls="", ms=3, color=GP_COL, label="U-GP (mean, 95%)"),
                Line2D([], [], marker="o", ls="", ms=3, color=DIST_COL, label="distilled (mean, 95%)")]
     fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, 0.0), ncol=6, fontsize=fs_small,
                frameon=False, handlelength=1.4, columnspacing=1.2, handletextpad=0.4)

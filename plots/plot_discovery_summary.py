@@ -142,7 +142,7 @@ def main():
     pal = plt.cm.tab10(np.arange(10))
     col_of = {p: pal[i % 10] for i, p in enumerate(discovered)}
     st_of = {p: float(c["stats"].loc["mean", c["st_src"][p]]) for c in comps.values() for p in c["disc"]}
-    fs, fs_tick, fs_small = 7.0, 6.0, 5.6
+    fs, fs_tick, fs_small = 7.6, 6.6, 6.2
     W = args.width
     nslot = 6
     # histogram grid: one row, or two rows with more than five terms (Ogden pairs: mu_k above alpha_k, one column
@@ -172,7 +172,7 @@ def main():
     x_free = x_cb + cb_room - 0.18                         # left edge of the free space
     x_par = x_free + max(0.0, (W - m_r - x_free - block_w) / 2) + 0.42
 
-    t_top = max(0.46 - (pm - hc), 0.12)                   # smaller histograms: less room above
+    t_top = max(0.46 - (pm - hc), 0.12, (0.40 if has_truth else 0.28) * fs_small / 6.2)   # >= 3 / 2 title lines                   # smaller histograms: less room above
     # histogram colour: one colormap, the shade set by the mean Sobol index (log scale, pruning threshold to 1)
     from matplotlib.colors import LinearSegmentedColormap, LogNorm
     st_cmap = LinearSegmentedColormap.from_list("st", plt.cm.Blues(np.linspace(0.06, 1.0, 256)))   # full contrast
@@ -220,14 +220,14 @@ def main():
             ax.set_xlim(min(xl[0], Ts[i] - pad), max(xl[1], Ts[i] + pad))
         s_ = st_of[p]
         fst = fs_small - (0.5 if nd > 3 else 0)
-        lh = 0.085 / hc                                    # line height (axes fraction)
+        lh = 0.085 * fs_small / 5.6 / hc                                    # line height (axes fraction)
         lines = ([(f"True: {Ts[i]:.3f}", TRUE_COL)] if has_truth else []) + \
                 [(f"Mean: {m:.3f}", "k"), ((f"95% CI: " if hc >= 0.8 else "") + f"[{lo:.3f}, {hi:.3f}]", "k")]
         for j, (txt, cc_) in enumerate(lines[::-1]):      # three lines above the panel, "True" in red on top
             ax.text(0.5, 1.03 + j * lh, txt, transform=ax.transAxes, ha="center", va="bottom", fontsize=fst,
                     color=cc_)
         ax.set_yticks([])
-        ax.xaxis.set_major_locator(plt.MaxNLocator(3 if hc >= 0.8 else 2))
+        ax.xaxis.set_major_locator(plt.MaxNLocator(3 if hc >= 0.8 and nd <= 3 else 2))
         ax.set_xlabel(lab[i], fontsize=fs, labelpad=1.2)
 
     # energy parity in the last slot: GP (grey) and distilled (green) vs the truth, R^2 and EC95 inside
@@ -262,7 +262,7 @@ def main():
         # in the style of the distilled validation plots
         bx = fig.add_axes(rect(x_par + pm + 0.10, y_row1, box_w, pm))
         bx.axis("off")
-        titles = {"GP": "GP Extraction", "Distilled": "Distilled"}
+        titles = {"GP": r"U\text{-}GP", "Distilled": "Distilled"}      # \text: a hyphen, not a minus
         for j, (n, (_, _, _, cc)) in enumerate(mods.items()):
             txt = (r"$\bf{" + titles[n].replace(" ", r"\ ") + "}$\n"
                    + r"$R^2$" + f": {parity[n]['r2']:.4f}\n"
@@ -318,10 +318,10 @@ def main():
         handles.append(Line2D([], [], color="k", lw=0.8, ls="--", label=r"true $\Psi$"))
     elif parity is not None and ref_lab:
         handles.append(Line2D([], [], color="k", lw=0.8, ls="--", label=rf"{ref_lab} $\Psi$ (reference)"))
-    handles += [Patch(color=GP_COL, alpha=0.5, label="GP (mean, 95%)"),
+    handles += [Patch(color=GP_COL, alpha=0.5, label="U-GP (mean, 95%)"),
                 Patch(color=DIST_COL, alpha=0.6, label="distilled (mean, 95%)")]
     if has_modes:
-        handles.append(Patch(color=EXTRAP_COL, alpha=0.3, label="GP extrapolation"))
+        handles.append(Patch(color=EXTRAP_COL, alpha=0.3, label="U-GP extrapolation"))
     x_hc = (m_l + (ncol_h * hc + (ncol_h - 1) * g_top) / 2) / W        # centre of the histogram block
     fig.legend(handles=h_par, loc="upper center", bbox_to_anchor=(x_hc, (y_hist[-1] - 0.34) / H), ncol=len(h_par),
                fontsize=fs_small, frameon=False, handlelength=1.4, columnspacing=1.0, handletextpad=0.3,

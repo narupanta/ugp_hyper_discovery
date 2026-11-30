@@ -74,28 +74,35 @@ def main():
         zq = norm.ppf(0.5 * (1 + np.clip(alpha, 0, 1 - 1e-12)))[:, None]
         res[(t, "GP")] = 100 * np.mean(np.abs(P - m) <= zq * sd, axis=1)
 
-    fig, ax = plt.subplots(figsize=(110 / 25.4, 62 / 25.4))
+    # printed size (include at width=140mm, i.e. ~\textwidth of the CMAME/elsarticle layout): text 9-10 pt, like the
+    # 10 pt body text
+    FS = 9
+    fig, ax = plt.subplots(figsize=(140 / 25.4, 72 / 25.4))
     ax.plot([0, 100], [0, 100], "k--", lw=0.6, zorder=1)
     ax.fill_between([0, 100], [0, 100], [100, 100], color="0.93", lw=0, zorder=0)
-    ax.text(28, 90, "under-confident", fontsize=6, ha="center", color="0.4")
-    ax.text(72, 10, "over-confident", fontsize=6, ha="center", color="0.4")
+    ax.text(30, 90, "under-confident", fontsize=FS - 1, ha="center", color="0.4")
+    ax.text(70, 8, "over-confident", fontsize=FS - 1, ha="center", color="0.4")
     print(f"{'test':4s} {'model':10s} {'EC50':>6s} {'EC95':>6s} {'miscal. area':>13s}")
     for (t, name), cov in res.items():
         area = float(np.mean(np.abs(cov - 100 * alpha)))
         ls = "-" if name == "Distilled" else "-."
         c = COL[t] if name == "Distilled" else COL[t]
         ax.plot(100 * alpha, cov, ls, color=c, lw=1.3 if name == "Distilled" else 1.0, zorder=3,
-                label=f"{t} {'UGP + Distillation' if name == 'Distilled' else 'GP'} ({area:.0f}%)")
+                label=f"{t} {'U-GP + Distillation' if name == 'Distilled' else 'U-GP'} ({area:.0f}%)")
         print(f"{t:4s} {name:10s} {cov[50]:6.1f} {cov[95]:6.1f} {area:13.1f}")
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 100)
     ax.set_aspect("equal")
-    ax.set_xlabel(r"nominal level $\alpha$ (%)")
-    ax.set_ylabel("empirical coverage (%)")
+    ax.set_xlabel(r"nominal level $\alpha$ (%)", fontsize=FS + 1)
+    ax.set_ylabel("empirical coverage (%)", fontsize=FS + 1)
+    ax.tick_params(labelsize=FS)
+    ax.set_xticks([0, 25, 50, 75, 100])
+    ax.set_yticks([0, 25, 50, 75, 100])
     ax.grid(False)
-    ax.legend(fontsize=6, frameon=False, loc="center left", handlelength=2.0, borderaxespad=0.0,
-              title="(miscalibration area)", title_fontsize=6, bbox_to_anchor=(1.04, 0.5))
-    fig.tight_layout(pad=0.3)
+    ax.legend(fontsize=FS, frameon=False, loc="center left", handlelength=2.0, borderaxespad=0.0,
+              title="(miscalibration area)", title_fontsize=FS, bbox_to_anchor=(1.04, 0.5))
+    ax.set_anchor("W")
+    fig.subplots_adjust(left=0.11, right=0.55, bottom=0.165, top=0.975)   # room for the legend at the right
     out = os.path.join(d, args.out_name)
     fig.savefig(out + ".pdf", dpi=300)
     fig.set_dpi(250)

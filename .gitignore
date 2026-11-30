@@ -40,3 +40,5 @@ dataset_restructure.sh
 .DS_Store
 *.out
 *.err
+# README figures
+!docs/figures/*.png

@@ -80,7 +80,9 @@ DEV16_HIGH_START = len(GMR_DEV_NAMES) + len(OGDEN_NAMES)       # 26: same idea i
 
 def full_names(n=N_FULL):
     """Names of a full vector of n columns (n > N_FULL: GMR terms of order > 3 at the end)."""
-    return FULL_NAMES + [f"C{i}{j}" for i, j in gmr_high_terms(gmr_order_from_length(10 + n - N_FULL))][:max(0, n - N_FULL)]
+    if n <= N_FULL:                                    # order 3 (or a shorter vector): the standard names
+        return FULL_NAMES[:n]
+    return FULL_NAMES + [f"C{i}{j}" for i, j in gmr_high_terms(gmr_order_from_length(10 + n - N_FULL))]
 
 
 def gmr_params_from_full(p):
