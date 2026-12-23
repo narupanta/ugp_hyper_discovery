@@ -389,6 +389,7 @@ class NeoHookean(HyperelasticModel):
 
 
 @register_material("isihara")
+@register_material("isiharalog")   # Isihara with the I2 term as E ln(I2_bar/3): dev_params [c10, 0, c20, 0.., E]
 class Isihara(HyperelasticModel):
     def __init__(self, dev_params=None, vol_params=None, c10=None, c01=None, c20=None, d1=None, **kwargs):
         if dev_params is None:

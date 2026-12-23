@@ -8,6 +8,7 @@ and the plots. --phase fit|plot|all: the fit and the plots can run in separate p
 machines); scripts/run_hsgp_pipeline.sh calls the two phases one after the other.
 
 HSGP settings are read from the recipe (keys below) and can be overridden on the command line:
+    hsgp_likelihood: residual_exact # reaction_only: reaction rows only (no interior equilibrium rows, no s)
     hsgp_force_noise_rel: 0.0       # s of sigma_free,t = s |R_t|; 0 = chosen by cross-validation
     hsgp_cv_folds: 2                # interleaved folds of the training steps
     hsgp_cv_holdout: "folds"        # "val": fit on the training steps, choose s by the reactions of the validation
@@ -88,6 +89,8 @@ def parse_args():
     p.add_argument("--phase", choices=["fit", "plot", "all"], default="all")
     for k, v in HSGP_DEFAULTS.items():   # --hsgp_cv_tol 2 etc. override the recipe
         p.add_argument(f"--{k}", type=type(v), default=None)
+    p.add_argument("--hsgp_likelihood", choices=["residual_exact", "reaction_only"], default=None,
+                   help="reaction_only: posterior from the reaction rows only (no interior equilibrium rows)")
     return p.parse_args()
 
 
@@ -185,9 +188,12 @@ def main():
     args = parse_args()
     rec = yaml.safe_load(open(args.recipe)) or {}
     opt = {k: (getattr(args, k) if getattr(args, k) is not None else type(v)(rec.get(k, v))) for k, v in HSGP_DEFAULTS.items()}
-    if str(rec.get("hsgp_likelihood", "residual_exact")) != "residual_exact":
-        raise ValueError(f"hsgp_likelihood {rec['hsgp_likelihood']!r}: only residual_exact is supported")
+    likelihood = str(args.hsgp_likelihood or rec.get("hsgp_likelihood", "residual_exact"))
+    if likelihood not in ("residual_exact", "reaction_only"):
+        raise ValueError(f"hsgp_likelihood {likelihood!r}: residual_exact or reaction_only")
     gp_method = str(rec.get("gp_method", "hsgp")).lower()
+    if likelihood == "reaction_only" and gp_method == "exact":
+        raise ValueError("hsgp_likelihood: reaction_only is implemented for the HSGP only")
     if gp_method not in ("hsgp", "exact"):
         raise ValueError(f"gp_method must be 'hsgp' or 'exact' (got {gp_method!r})")
     train_steps = args.train_load_steps_indices or rec.get("train_load_steps_indices")
@@ -320,6 +326,9 @@ def main():
     cv_data = None
     if cv_mode == "val" and multi:
         raise ValueError("hsgp_cv_holdout: val is not supported for several experiments; use folds")
+    if cv_mode == "val" and likelihood == "reaction_only":
+        print("[HSGP] reaction_only: no s to select, hsgp_cv_holdout: val ignored", flush=True)
+        cv_mode = "folds"
     if cv_mode == "val":
         cv_steps = [int(t) for t in val_steps if 0 <= int(t) < F_all.shape[0]]
         if len(cv_steps) < len(val_steps):
@@ -349,7 +358,7 @@ def main():
         fit_fn = fit_exact_gp if gp_method == "exact" else fit_hsgp
         extra = dict(hyper_steps=int(rec.get("exact_gp_hyper_steps", 200))) if gp_method == "exact" else {}
         if gp_method != "exact":
-            extra.update(cv_by_experiment=cv_mode == "experiments")
+            extra.update(cv_by_experiment=cv_mode == "experiments", likelihood=likelihood)
             if r_grid:
                 extra.update(reaction_noise_grid=r_grid,
                              reaction_sigma_fn=(lambda r: [x["sigma_fn"](r)[train_steps] for x in exps]) if multi

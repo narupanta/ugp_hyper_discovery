@@ -214,7 +214,7 @@ def fit_hsgp(f3x3_steps, R_obs, sigma_R, cells, node_type, dNdX, dA, *, energy_s
              step_labels=None, hyper_steps: int = 300, hyper_gtol: float = 1e-6, hyper_ftol: float = 1e-12,
              global_equilibrium: float = 0.0, support_R=None, support_sigma=None,
              reaction_noise_grid=None, reaction_sigma_fn=None, cv_by_experiment: bool = False,
-             verbose: bool = True, log_fn=print):
+             likelihood: str = "residual_exact", verbose: bool = True, log_fn=print):
     """
     f3x3_steps: (T, C, 3, 3) measured deformation gradients of the training steps; R_obs, sigma_R: (T, 2).
     Several experiments (specimens with their own meshes) at once: pass f3x3_steps, R_obs, sigma_R, cells, node_type,
@@ -249,9 +249,21 @@ def fit_hsgp(f3x3_steps, R_obs, sigma_R, cells, node_type, dNdX, dA, *, energy_s
     of the objective < hyper_ftol, after at most hyper_steps iterations.
     amplitude_factor x energy_scale: prior centre of the amplitudes; sigma_cap: amplitudes capped at sigma_cap x that
     centre (<= 0: no cap); amplitude/lengthscale_prior_scale > 0: log-normal hyperpriors of that width (log units).
+    likelihood: "residual_exact" (default) or "reaction_only": the free-DOF residual rows (interior equilibrium) are
+      left out, so only the reaction rows (loaded edges + measured supports) inform the posterior; the measured
+      displacements still give the deformation gradients at which the basis forces are evaluated. There is no free
+      residual, so no s (sigma_f_rel, the s cross-validation and global_equilibrium are ignored); the hyperparameters
+      are MAP-II on the evidence of the reaction rows (well defined: the targets are non-zero).
     Returns (HSGPHyperelasticity with the posterior, history: one record of the final solve).
     """
     t0 = time.time()
+    if likelihood not in ("residual_exact", "reaction_only"):
+        raise ValueError(f"likelihood must be 'residual_exact' or 'reaction_only' (got {likelihood!r})")
+    reaction_only = likelihood == "reaction_only"
+    if reaction_only:
+        if cv_data is not None:
+            raise ValueError("reaction_only: no free residual, so no s to select on validation steps (cv_data)")
+        sigma_f_rel, global_equilibrium = 1.0, 0.0     # placeholder s (the free block is not used)
     multi = isinstance(cells, (list, tuple))
     if not multi:
         f3x3_steps, R_obs, sigma_R, cells, node_type, dNdX, dA = ([x] for x in (f3x3_steps, R_obs, sigma_R, cells,
@@ -412,8 +424,10 @@ def fit_hsgp(f3x3_steps, R_obs, sigma_R, cells, node_type, dNdX, dA, *, energy_s
         """Statistics of the stacked pseudo-observations of the active steps at free-residual scale s, as arrays for
         the jitted evidence. The free and the other blocks keep separate square-root factors (stacked in the QR below),
         which avoids losing the reaction Gram next to the large free Gram G_f / s^2 when s is small."""
-        free = scale_noise(sum(step_stats[t][0] for t in active), s)
         rest = sum(step_stats[t][1] + reaction_stats[t] for t in active)
+        if reaction_only:
+            return dict(roots=sqrt_factor(rest.G), b=rest.b, qWq=rest.qWq, logdetW=rest.logdetW, n_obs=rest.n)
+        free = scale_noise(sum(step_stats[t][0] for t in active), s)
         tot = free + rest
         return dict(roots=jnp.concatenate([sqrt_factor(free.G), sqrt_factor(rest.G)]), b=tot.b, qWq=tot.qWq,
                     logdetW=tot.logdetW, n_obs=tot.n)
@@ -492,6 +506,9 @@ def fit_hsgp(f3x3_steps, R_obs, sigma_R, cells, node_type, dNdX, dA, *, energy_s
         sig = reaction_sigma_fn(r)
         return np.concatenate([np.asarray(x, float) for x in sig]) if isinstance(sig, (list, tuple)) else np.asarray(sig, float)
     s_fixed = sigma_f_rel
+    if reaction_only:
+        log_fn("[HSGP] reaction-only likelihood: free-DOF residual rows left out (no s)"
+               + (f"; reaction noise cross-validated over {r_grid}" if r_grid else ""))
     if sigma_f_rel is None or r_grid:
         K = max(2, int(cv_folds))
         folds = [all_idx[k::K] for k in range(K)]
@@ -591,12 +608,13 @@ def fit_hsgp(f3x3_steps, R_obs, sigma_R, cells, node_type, dNdX, dA, *, energy_s
     if aniso_on:
         rec.update(aniso_sig=float(hyper["aniso_sig"]), aniso_ls=np.asarray(h["aniso_ls"]).tolist())
     if verbose:
-        log_fn(f"[HSGP] posterior: logZ {rec['log_evidence']:.2f} | sigma_free = {sigma_f_rel:.3g} x |R_t| | "
-               f"sig dev/vol {rec['dev_sig']:.3g}/{rec['vol_sig']:.3g} | l dev {np.round(rec['dev_ls'], 3)} "
+        log_fn(f"[HSGP] posterior: logZ {rec['log_evidence']:.2f} | "
+               + ("reaction rows only | " if reaction_only else f"sigma_free = {sigma_f_rel:.3g} x |R_t| | ")
+               + f"sig dev/vol {rec['dev_sig']:.3g}/{rec['vol_sig']:.3g} | l dev {np.round(rec['dev_ls'], 3)} "
                f"vol {np.round(rec['vol_ls'], 3)}"
                + (f" | aniso sig {rec['aniso_sig']:.3g} l {np.round(rec['aniso_ls'], 3)}" if aniso_on else "")
                + f" ({rec['time']:.0f}s)")
-    info = dict(likelihood="residual_exact", sigma_f_rel=float(sigma_f_rel), force_noise_cv=cv, converged=bool(res["converged"]),
+    info = dict(likelihood=likelihood, sigma_f_rel=float(sigma_f_rel), force_noise_cv=cv, converged=bool(res["converged"]),
                 hyper_iterations=int(res["n_iter"]), hyper_unconverged=int(n_unconv), hyper_optimisations=len(opt_log),
                 global_equilibrium=float(global_equilibrium), support_reaction_rows=int(reaction_obs[0].q.shape[0]) - 2,
                 outer_iterations=1, log_evidence=res["log_z"], valid_load_steps=labels, truncated=False,

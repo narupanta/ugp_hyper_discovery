@@ -1,0 +1,79 @@
+Bootstrap: docker
+From: dolfinx/dolfinx:stable
+# Apptainer / Singularity image for the SLURM cluster: the Dockerfile environment (dolfinx + PETSc + gmsh + the
+# Python stack) with CUDA JAX. The code is NOT copied in: the repository is bound at run time, as in scripts/*_slurm.sh:
+#
+#   singularity exec --nv -B <repo>:/home/mmdiscovery/shared --pwd /home/mmdiscovery/shared ugp_hyper_discovery.sif \
+#       python3 pipeline/fit_gp.py ...
+#
+# Build (x86_64 machine, e.g. a cluster login/build node; not on Apple silicon):
+#   apptainer build --fakeroot ugp_hyper_discovery.sif ugp_hyper_discovery.def
+#   (or: singularity build --fakeroot ...; or sudo singularity build ... on a machine with root)
+#
+# Versions are pinned to the working local Docker environment (Dec 2026). dolfinx:stable gave dolfinx 0.11.0,
+# petsc4py 3.25.1, gmsh 4.15; pin the tag (e.g. From: dolfinx/dolfinx:v0.11.0) if the cluster image must not drift.
+
+%labels
+    Description UGP hyperelastic material discovery (HSGP / exact GP extraction, distillation), CUDA JAX
+    Base dolfinx/dolfinx:stable
+
+%post
+    set -e
+    # dolfinx keeps its Python in the /dolfinx-env virtual environment (Docker ENV PATH); make sure %post uses it
+    [ -f /.singularity.d/env/10-docker2singularity.sh ] && . /.singularity.d/env/10-docker2singularity.sh
+    export PATH=/dolfinx-env/bin:$PATH
+    PY=python3
+
+    $PY -m pip install --no-cache-dir --upgrade pip
+
+    # scientific stack (as the Dockerfile; versions of the working local environment)
+    $PY -m pip install --no-cache-dir \
+        numpy==2.4.6 \
+        scipy==1.17.1 \
+        "pandas==2.3.3" \
+        seaborn==0.13.2 \
+        tqdm==4.70.0 \
+        scikit-learn==1.9.0 \
+        matplotlib==3.10.9 \
+        matplotlib-label-lines==0.8.1 \
+        meshio==5.3.5 \
+        pyfiglet==1.0.4 \
+        jax-fem==0.0.12 \
+        pyyaml==6.0.3 \
+        optax==0.2.8 \
+        plotly==6.9.0 \
+        torch==2.6.0 \
+        gpytorch==1.14 \
+        normflows==1.7.3 \
+        openpyxl==3.1.5 \
+        SALib==1.5.1
+
+    # CUDA JAX (the Dockerfile's USE_CUDA=cuda branch). The pip wheels bring their own CUDA/cuDNN; the host only
+    # needs an NVIDIA driver, passed in with --nv. If this JAX version has no cuda12 extra, use "jax[cuda13]".
+    $PY -m pip install --no-cache-dir --upgrade "jax[cuda12]==0.11.0"
+
+    $PY -m pip cache purge || true
+
+%environment
+    export PATH=/dolfinx-env/bin:$PATH
+    export PYTHONUNBUFFERED=1
+    # JAX: allocate GPU memory on demand (several runs may share one GPU, see scripts/run_coverage_2gpu.sh)
+    export XLA_PYTHON_CLIENT_PREALLOCATE=false
+    # no display on compute nodes
+    export MPLBACKEND=Agg
+
+%runscript
+    # singularity run ugp_hyper_discovery.sif <command> ...   (default: an interactive shell)
+    if [ $# -eq 0 ]; then exec /bin/bash; fi
+    exec "$@"
+
+%test
+    export PATH=/dolfinx-env/bin:$PATH
+    python3 -c "import jax, jax_fem, optax, torch, gpytorch, normflows, SALib, dolfinx, petsc4py, gmsh, meshio, yaml; print('jax', jax.__version__, '| devices', jax.devices(), '| dolfinx', dolfinx.__version__)"
+
+%help
+    UGP hyperelastic material discovery environment (dolfinx + JAX CUDA + PyTorch).
+    The repository is bound at run time:
+      singularity exec --nv -B <repo>:/home/mmdiscovery/shared --pwd /home/mmdiscovery/shared \
+          ugp_hyper_discovery.sif bash scripts/run_hsgp_pipeline.sh ...
+    Check the GPU is seen:  singularity exec --nv ugp_hyper_discovery.sif python3 -c "import jax; print(jax.devices())"

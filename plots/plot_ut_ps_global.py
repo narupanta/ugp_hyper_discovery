@@ -133,7 +133,7 @@ def model_band_fn(kind, distilled_dir, extract_dir, n_samples, aleatoric_rel=0.0
 
 
 def plot_reference_only(data, ref_key, out_dir, n_points=150, model=None, aleatoric_rel=0.0,
-                        figsize=(90 / 25.4, 75 / 25.4), show_ref=None):
+                        figsize=(90 / 25.4, 75 / 25.4), show_ref=None, note=""):
     """UT and PS in one compact panel (default single-column size, 90 x 75 mm), one colour per test: measured data
     (circles), the reference model (dashed) and the given models (distilled: solid in the test colour; GP: grey
     dash-dot) with their 95 % bands. Two small legends (line styles / tests); the estimated coverage EC95 (share of the
@@ -150,13 +150,18 @@ def plot_reference_only(data, ref_key, out_dir, n_points=150, model=None, aleato
     cov_lines, ec_tab, metrics = [], {}, {}
     for t, (_, lat, title) in TESTS.items():
         d = data[t]
-        lam = jnp.linspace(1.0, 1.03 * float(d["lam"].max()), n_points)
+        lam = jnp.linspace(1.0, float(d["lam"].max()), n_points)
         Pr = np.asarray(jax.vmap(jax.grad(lambda l: ref.psi(path_F(l, lat))))(lam))
-        k = max(1, len(d["lam"]) // 45)                     # ~45 markers per test, so the model lines stay visible
-        ax.plot(d["lam"][::k], d["P"][::k], "o", ms=2.3, mfc="none", mew=0.5, color=col[t], zorder=3)
-        if show_ref:      # off by default: the published (rounded) coefficients misrepresent the reference on UT
+        # ~45 markers per test, so the model lines stay visible
+        mk = np.unique(np.linspace(0, len(d["lam"]) - 1, min(len(d["lam"]), 45)).round().astype(int))   # first to last point
+        ax.plot(d["lam"][mk], d["P"][mk], "o", ms=2.3, mfc="none", mew=0.5, color=col[t], zorder=3)
+        if show_ref:      # off by default when models are drawn (--show_ref)
             ax.plot(lam, Pr, "--", color=col[t], lw=1.0, zorder=5)
         curves = [(ref_name, Pr)]
+        for rk, rn in EXTRA_REFS.items():          # further references (one curve per name)
+            if rk != ref_key and rn not in [c_[0] for c_ in curves]:
+                r_ = ReferenceMaterial(rk)
+                curves.append((rn, np.asarray(jax.vmap(jax.grad(lambda l: r_.psi(path_F(l, lat))))(lam))))
         for name, fn in models:
             mc = "#757575" if name == "GP" else col[t]          # the GP in grey, the distilled model in the test colour
             st = style.get(name, dict(ls="-", lw=1.3, z=6))
@@ -217,16 +222,17 @@ def plot_reference_only(data, ref_key, out_dir, n_points=150, model=None, aleato
     plt.close(fig)
     print(f"saved {out} (+ .png)")
     write_ut_ps_table(metrics, ec_tab, [n for n, _ in models], ref_name, out[:-4].replace("ut_ps_global_stress", "ut_ps_metrics") + ".tex",
-                      aleatoric_rel)
+                      aleatoric_rel, note)
 
 
 # L2(P11) [%] reported by Flaschel et al. (Table 4, UT + TTf local data) for the reference models: their published
 # coefficients are rounded (e.g. 0.0003 for lambda^6.4), which inflates a re-evaluated UT error ~6x, so the table quotes
 # the published values for these models
 PAPER_L2 = {"EUCLID": {"UT": 0.16, "PS": 0.07}, "EUCLID w/o Ogden": {"UT": 0.17, "PS": 0.11}}
+EXTRA_REFS = {"euclid_ttf_ut_refit": "EUCLID", "euclid_noogden_ttf_ut_refit": "EUCLID w/o Ogden"}   # unrounded refits
 
 
-def write_ut_ps_table(metrics, ec_tab, model_names, ref_name, path, aleatoric_rel=0.0):
+def write_ut_ps_table(metrics, ec_tab, model_names, ref_name, path, aleatoric_rel=0.0, note=""):
     """LaTeX table (booktabs): per test and model R^2, mean / max relative error, L2(P11) (Flaschel et al.: 100 sum
     (P_model - P_exp)^2 / sum P_exp^2) and the estimated coverage EC95; the reference models with their published L2
     only (dagger); best value per test and column in bold."""
@@ -239,8 +245,10 @@ def write_ut_ps_table(metrics, ec_tab, model_names, ref_name, path, aleatoric_re
         for n in model_names:
             m = metrics[t][n]
             vals[n] = [m["r2"], m["rel_mean"], m["rel_max"], m["l2"], ec_tab[(t, n)][0] if (t, n) in ec_tab else None]
-        for n in refs:
-            vals[n] = [None, None, None, PAPER_L2[n][t], None]
+        for n in refs:            # re-evaluated from the published coefficients; L2 also as reported (dagger)
+            m = metrics.get(t, {}).get(n)
+            vals[n] = ([m["r2"], m["rel_mean"], m["rel_max"], m["l2"], None] if m
+                       else [None, None, None, PAPER_L2[n][t], None])
 
         def pick(c, fn):
             cand = [n for n in names if vals[n][c] is not None]
@@ -251,8 +259,11 @@ def write_ut_ps_table(metrics, ec_tab, model_names, ref_name, path, aleatoric_re
             cells = []
             for c, f in enumerate(["{:.4f}", "{:.1f}", "{:.1f}", "{:.2f}", "{:.0f}"]):
                 v = vals[n][c]
-                txt = "--" if v is None else f.format(v) + (r"$^\dagger$" if c == 3 and n in refs else "")
-                cells.append(r"\textbf{" + txt + "}" if v is not None and best[c] == n else txt)
+                txt = "--" if v is None else f.format(v)
+                txt = r"\textbf{" + txt + "}" if v is not None and best[c] == n else txt
+                if c == 3 and n in refs:
+                    txt = (txt + f" ({PAPER_L2[n][t]:.2f}" + r"$^\dagger$)") if metrics.get(t, {}).get(n) else txt + r"$^\dagger$"
+                cells.append(txt)
             first = (r"\multirow{" + str(len(names)) + r"}{*}{" + t + "}") if j == 0 else ""
             rows_out.append(f"{first} & {label.get(n, n)} & " + " & ".join(cells) + r" \\")
         rows_out.append(r"\midrule")
@@ -267,8 +278,9 @@ def write_ut_ps_table(metrics, ec_tab, model_names, ref_name, path, aleatoric_re
         r"P_{11}^{\mathrm{exp}}|\,/\,P_{11}^{\mathrm{exp}}$ for $\lambda > 1.02$; "
         r"$\mathcal{L}^2(P_{11}) = 100 \sum (P_{11}^{\mathrm{model}} - P_{11}^{\mathrm{exp}})^2 / \sum (P_{11}^{\mathrm{exp}})^2$ "
         r"as in Flaschel et al.; EC$_{95}$: fraction of the measured curve (all DIC frames) inside the 95\,\% band of the "
-        r"model (epistemic). $^\dagger$Value reported by Flaschel et al.\ (their published coefficients are rounded, "
-        r"so their errors are not re-evaluated here). Best value per test in bold (EC$_{95}$: closest to 95\,\%).}",
+        r"model (epistemic). EUCLID rows: the models of Flaschel et al.\ with unrounded coefficients, re-identified with "
+        r"their code on the same UT\,+\,TTf data; in brackets $^\dagger$the value they report. " + note +
+        r"Best value per test in bold (EC$_{95}$: closest to 95\,\%).}",
         r"\label{tab:ut_ps_metrics}", r"\end{table}"])
     with open(path, "w") as f:
         f.write(tex + "\n")
@@ -294,6 +306,9 @@ def main():
     p.add_argument("--aleatoric_rel", type=float, default=0.0,
                    help="--ref_only: relative force-reading noise of a new measurement (e.g. 0.005), drawn as a second, "
                         "lighter band (epistemic + aleatoric) with its own coverage")
+    p.add_argument("--show_ref", action="store_true", help="--ref_only: also draw the reference model (dashed)")
+    p.add_argument("--ut_width", type=float, default=None,
+                   help="UT stress with this reference width [mm] (Flaschel et al.: 25) instead of the DIC width W0")
     p.add_argument("--ref_only", action="store_true",
                    help="one panel: the reference model along UT and PS with both measured curves (no GP / distilled)")
     args = p.parse_args()
@@ -328,11 +343,18 @@ def main():
     for t, last in LAST_STEP.items():       # drop unreliable final frames (see LAST_STEP)
         keep = data[t]["steps"] <= last
         data[t] = {k_: (v[keep] if np.ndim(v) and len(v) == len(keep) else v) for k_, v in data[t].items()}
+    note = ""
+    if args.ut_width:      # UT stress with a nominal reference width (Flaschel et al.: A = 25 mm x thickness) instead of W0
+        data["UT"]["P"] = data["UT"]["P"] * float(data["UT"]["W0"]) / args.ut_width
+        note = (rf"UT stress $P_{{11}} = R/A$ with the nominal ROI width {args.ut_width:g}\,mm of Flaschel et al.\ "
+                rf"(instead of the DIC reference width {float(data['UT']['W0']):.2f}\,mm). ")
+        print(f"[UT] stress with width {args.ut_width} mm (DIC W0 {float(data['UT']['W0']):.2f} mm)")
     out_dir = os.path.abspath(args.out_dir) if args.out_dir else dd
     os.makedirs(out_dir, exist_ok=True)
     if args.ref_only:
         model = [model_band_fn(m_, dd, ex, args.n_samples, args.aleatoric_rel) for m_ in args.model if m_ != "none"] or None
-        plot_reference_only(data, args.reference or "euclid_ttf_ut", out_dir, args.n_points, model, args.aleatoric_rel)
+        plot_reference_only(data, args.reference or "euclid_ttf_ut", out_dir, args.n_points, model, args.aleatoric_rel,
+                            show_ref=True if args.show_ref else None, note=note)
         return
 
     # --- models
@@ -356,7 +378,7 @@ def main():
         train_steps = set(np.load(os.path.join(ROOT, args.train_ut_steps))["steps"].tolist())
     for ax, (t, (_, lat, title)) in zip(axes, TESTS.items()):
         d = data[t]
-        lam = jnp.linspace(1.0, 1.03 * float(d["lam"].max()), args.n_points)
+        lam = jnp.linspace(1.0, float(d["lam"].max()), args.n_points)
         Fp = jax.vmap(lambda l: path_F(l, lat))(lam)
         dF = jax.vmap(jax.jacfwd(lambda l: path_F(l, lat)))(lam)                     # dF/dlambda (N, 3, 3)
 
