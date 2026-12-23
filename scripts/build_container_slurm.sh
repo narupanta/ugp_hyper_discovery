@@ -11,13 +11,15 @@
 # Build the Singularity image on a compute node (where singularity is available), as a batch job:
 #   sbatch scripts/build_container_slurm.sh                 # from the repository root on the cluster
 # 1. tries  singularity build --fakeroot  from ugp_hyper_discovery.def;
-# 2. if that is not allowed and a Docker archive was uploaded (docker save ... -o $OUT_DIR/ugp_hyper_discovery.tar),
+# 1b. if newgidmap is not permitted: --fakeroot --ignore-subuid (unprivileged fakeroot in a user namespace; enough here,
+#     the definition file only pip-installs);
+# 2. if neither is allowed and a Docker archive was uploaded (docker save ... -o $OUT_DIR/ugp_hyper_discovery.tar),
 #    converts it instead (no root needed).
 # Writes $OUT_DIR/ugp_hyper_discovery_new.sif; the image the run scripts use is not touched. After checking the log
 # (the %test section prints the JAX devices), replace it:
 #   mv $OUT_DIR/ugp_hyper_discovery_new.sif $OUT_DIR/ugp_hyper_discovery.sif
 
-OUT_DIR=/home/npantapalin/work/container
+OUT_DIR=/home/npantapalin/workspace/container
 DEF=ugp_hyper_discovery.def
 NEW=$OUT_DIR/ugp_hyper_discovery_new.sif
 TAR=$OUT_DIR/ugp_hyper_discovery.tar
@@ -54,7 +56,15 @@ if $SING build --force --fakeroot "$NEW" "$DEF"; then
     echo "== built $NEW from $DEF"
     exit 0
 fi
-echo "!! fakeroot build failed (not enabled on this cluster?)"
+echo "!! fakeroot build failed (newgidmap / subuid mapping not permitted?)"
+
+# --- 1b. unprivileged fakeroot without /etc/subuid mappings (Apptainer >= 1.1)
+echo "== trying: $SING build --fakeroot --ignore-subuid $NEW $DEF"
+if $SING build --force --fakeroot --ignore-subuid "$NEW" "$DEF"; then
+    echo "== built $NEW from $DEF (unprivileged fakeroot)"
+    exit 0
+fi
+echo "!! unprivileged fakeroot build failed (user namespaces disabled?)"
 
 # --- 2. convert an uploaded Docker archive (no root needed)
 if [ -f "$TAR" ]; then
