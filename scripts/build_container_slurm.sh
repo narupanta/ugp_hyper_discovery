@@ -64,7 +64,7 @@ if $SING build --force --fakeroot --ignore-subuid "$NEW" "$DEF"; then
     echo "== built $NEW from $DEF (unprivileged fakeroot)"
     exit 0
 fi
-echo "!! unprivileged fakeroot build failed (user namespaces disabled?)"
+echo "!! unprivileged fakeroot build failed (see the error above: a namespace/permission error, or a failing %post step)"
 
 # --- 2. convert an uploaded Docker archive (no root needed)
 if [ -f "$TAR" ]; then

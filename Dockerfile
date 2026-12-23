@@ -1,5 +1,5 @@
-# Start from the official Dolfinx image
-FROM --platform=linux/amd64 dolfinx/dolfinx:stable
+# Start from the official Dolfinx image (pinned: dolfinx:stable moved to 0.12.0 with a newer Python, no torch 2.6 wheels)
+FROM --platform=linux/amd64 dolfinx/dolfinx:v0.11.0
 
 # Define build argument for hardware target ("cpu" or "cuda")
 ARG USE_CUDA="cpu"

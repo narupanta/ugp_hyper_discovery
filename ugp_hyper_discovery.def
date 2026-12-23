@@ -1,5 +1,5 @@
 Bootstrap: docker
-From: dolfinx/dolfinx:stable
+From: dolfinx/dolfinx:v0.11.0
 # Apptainer / Singularity image for the SLURM cluster: the Dockerfile environment (dolfinx + PETSc + gmsh + the
 # Python stack) with CUDA JAX. The code is NOT copied in: the repository is bound at run time, as in scripts/*_slurm.sh:
 #
@@ -10,12 +10,12 @@ From: dolfinx/dolfinx:stable
 #   apptainer build --fakeroot ugp_hyper_discovery.sif ugp_hyper_discovery.def
 #   (or: singularity build --fakeroot ...; or sudo singularity build ... on a machine with root)
 #
-# Versions are pinned to the working local Docker environment (Dec 2026). dolfinx:stable gave dolfinx 0.11.0,
-# petsc4py 3.25.1, gmsh 4.15; pin the tag (e.g. From: dolfinx/dolfinx:v0.11.0) if the cluster image must not drift.
+# Versions are pinned to the working local Docker environment (Dec 2026): dolfinx 0.11.0 (Python 3.12, petsc4py
+# 3.25.1, gmsh 4.15). The base tag is pinned too: dolfinx:stable moved to 0.12.0 (newer Python, no torch 2.6 wheels).
 
 %labels
     Description UGP hyperelastic material discovery (HSGP / exact GP extraction, distillation), CUDA JAX
-    Base dolfinx/dolfinx:stable
+    Base dolfinx/dolfinx:v0.11.0
 
 %post
     set -e
@@ -23,6 +23,7 @@ From: dolfinx/dolfinx:stable
     [ -f /.singularity.d/env/10-docker2singularity.sh ] && . /.singularity.d/env/10-docker2singularity.sh
     export PATH=/dolfinx-env/bin:$PATH
     PY=python3
+    echo "== base image: $($PY --version), $(command -v $PY)"   # expected: Python 3.12 (dolfinx 0.11.0)
 
     $PY -m pip install --no-cache-dir --upgrade pip
 
