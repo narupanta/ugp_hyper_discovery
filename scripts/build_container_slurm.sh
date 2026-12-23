@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --partition=iam
-#SBATCH --qos=iam_qos
+#SBATCH --qos=normal
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
