@@ -1,4 +1,4 @@
-# Unsupervised GP discovery of hyperelastic models
+# Unsupervised GP regression for the discovery of hyperelastic models
 
 Discover an interpretable hyperelastic strain-energy function, **with uncertainty**, from full-field displacements and
 reaction forces. No stress measurements are needed.
