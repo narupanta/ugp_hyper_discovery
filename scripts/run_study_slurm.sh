@@ -18,4 +18,4 @@
 # Another material: add --recipe configs/recipes_v2/nh2_hsgp_residual_cv.yaml (or gentthomas_ / ttc_...).
 
 echo "Launching study via Singularity: scripts/run_study.sh $*"
-singularity exec --nv -B /home/npantapalin/work/projects/ugp_hyper_discovery:/home/mmdiscovery/shared --pwd /home/mmdiscovery/shared /home/npantapalin/work/container/ugp_hyper_discovery.sif bash scripts/run_study.sh "$@"
+singularity exec --nv -B /home/npantapalin/workspace/projects/ugp_hyper_discovery:/home/mmdiscovery/shared --pwd /home/mmdiscovery/shared /home/npantapalin/workspace/container/ugp_hyper_discovery.sif bash scripts/run_study.sh "$@"

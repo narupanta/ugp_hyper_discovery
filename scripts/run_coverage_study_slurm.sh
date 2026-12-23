@@ -23,4 +23,4 @@ export XLA_PYTHON_CLIENT_PREALLOCATE=false
 export PYTHONUNBUFFERED=1
 
 echo "Launching coverage study via Singularity: validation/distillation_coverage_study.py $*"
-singularity exec --nv -B /home/npantapalin/work/projects/ugp_hyper_discovery:/home/mmdiscovery/shared --pwd /home/mmdiscovery/shared /home/npantapalin/work/container/ugp_hyper_discovery.sif python3 validation/distillation_coverage_study.py "$@"
+singularity exec --nv -B /home/npantapalin/workspace/projects/ugp_hyper_discovery:/home/mmdiscovery/shared --pwd /home/mmdiscovery/shared /home/npantapalin/workspace/container/ugp_hyper_discovery.sif python3 validation/distillation_coverage_study.py "$@"

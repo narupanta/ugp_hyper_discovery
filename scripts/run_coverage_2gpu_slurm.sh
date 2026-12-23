@@ -17,4 +17,4 @@
 #          --sample_mode dataset_f_random --num_points 128
 
 echo "Launching via Singularity: scripts/run_coverage_2gpu.sh $*"
-singularity exec --nv -B /home/npantapalin/work/projects/ugp_hyper_discovery:/home/mmdiscovery/shared --pwd /home/mmdiscovery/shared /home/npantapalin/work/container/ugp_hyper_discovery.sif bash scripts/run_coverage_2gpu.sh "$@"
+singularity exec --nv -B /home/npantapalin/workspace/projects/ugp_hyper_discovery:/home/mmdiscovery/shared --pwd /home/mmdiscovery/shared /home/npantapalin/workspace/container/ugp_hyper_discovery.sif bash scripts/run_coverage_2gpu.sh "$@"

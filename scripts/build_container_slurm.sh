@@ -4,6 +4,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=1
 #SBATCH --cpus-per-task=8
+#SBATCH --mem=32G
 #SBATCH --time=04:00:00
 #SBATCH --job-name=build-sif
 #SBATCH --output=build_container_%j.log
@@ -15,6 +16,8 @@
 #     the definition file only pip-installs);
 # 2. if neither is allowed and a Docker archive was uploaded (docker save ... -o $OUT_DIR/ugp_hyper_discovery.tar),
 #    converts it instead (no root needed).
+# Packing the image (mksquashfs) is memory hungry: the job asks for 32G and caps mksquashfs at 8 threads / 8G
+# (an earlier job without --mem was OOM-killed at "Creating SIF file").
 # Writes $OUT_DIR/ugp_hyper_discovery_new.sif; the image the run scripts use is not touched. After checking the log
 # (the %test section prints the JAX devices), replace it:
 #   mv $OUT_DIR/ugp_hyper_discovery_new.sif $OUT_DIR/ugp_hyper_discovery.sif
@@ -50,9 +53,11 @@ export APPTAINER_TMPDIR=$SINGULARITY_TMPDIR APPTAINER_CACHEDIR=$SINGULARITY_CACH
 mkdir -p "$SINGULARITY_TMPDIR" "$SINGULARITY_CACHEDIR"
 trap 'rm -rf "$SINGULARITY_TMPDIR"' EXIT
 
+SQ=(--mksquashfs-args "-processors 8 -mem 8G")
+
 # --- 1. build from the definition file (needs fakeroot / user namespaces)
 echo "== trying: $SING build --fakeroot $NEW $DEF"
-if $SING build --force --fakeroot "$NEW" "$DEF"; then
+if $SING build --force --fakeroot "${SQ[@]}" "$NEW" "$DEF"; then
     echo "== built $NEW from $DEF"
     exit 0
 fi
@@ -60,7 +65,7 @@ echo "!! fakeroot build failed (newgidmap / subuid mapping not permitted?)"
 
 # --- 1b. unprivileged fakeroot without /etc/subuid mappings (Apptainer >= 1.1)
 echo "== trying: $SING build --fakeroot --ignore-subuid $NEW $DEF"
-if $SING build --force --fakeroot --ignore-subuid "$NEW" "$DEF"; then
+if $SING build --force --fakeroot --ignore-subuid "${SQ[@]}" "$NEW" "$DEF"; then
     echo "== built $NEW from $DEF (unprivileged fakeroot)"
     exit 0
 fi
@@ -69,7 +74,7 @@ echo "!! unprivileged fakeroot build failed (see the error above: a namespace/pe
 # --- 2. convert an uploaded Docker archive (no root needed)
 if [ -f "$TAR" ]; then
     echo "== trying: $SING build $NEW docker-archive://$TAR"
-    if $SING build --force "$NEW" "docker-archive://$TAR"; then
+    if $SING build --force "${SQ[@]}" "$NEW" "docker-archive://$TAR"; then
         echo "== built $NEW from $TAR"
         $SING exec "$NEW" python3 -c "import jax, jax_fem, torch, dolfinx; print('jax', jax.__version__, jax.devices())" || true
         exit 0
